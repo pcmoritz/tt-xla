@@ -15,6 +15,12 @@
 
 namespace tt::pjrt::module_builder::frontend_passes {
 
+// Removes XLA GSPMD sharding marker custom calls that are represented as
+// identity StableHLO custom calls. These carry metadata for XLA but are not
+// legal TTIR operations.
+tt_pjrt_status
+stripShardingCustomCalls(mlir::OwningOpRef<mlir::ModuleOp> &mlir_module);
+
 // Sanitizes a module for XLA ingestion via PJRT_Executable_OptimizedProgram.
 // XLA cannot parse sdy dialect ops, ttcore/ttir attributes, or debug locations,
 // so these must be stripped before the module is returned as optimized code.

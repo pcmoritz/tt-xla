@@ -729,6 +729,15 @@ tt_pjrt_status ModuleBuilder::runCompilerStableHLOPipeline(
     const std::optional<std::string> &export_path,
     const std::string &model_name,
     const std::optional<std::vector<uint32_t>> &current_mesh_shape) {
+  if (!tt_pjrt_status_is_ok(
+          frontend_passes::stripShardingCustomCalls(mlir_module))) {
+    LOG_F(ERROR, "Failed to strip sharding custom calls");
+    return tt_pjrt_status::kInternal;
+  }
+
+  printModule(mlir_module, export_path, "shlo_strip_sharding_custom_calls",
+              model_name);
+
   mlir::PassManager stablehlo_pipeline_pm(mlir_module.get()->getName(),
                                           mlir::PassManager::Nesting::Implicit);
   mlir::tt::stablehlo::StableHLOPipelineOptions stablehlo_pipeline_options;
@@ -760,6 +769,15 @@ tt_pjrt_status ModuleBuilder::runCompilerStableHLOPipeline(
   }
 
   printModule(mlir_module, export_path, "shlo_set_mesh_attr", model_name);
+
+  if (!tt_pjrt_status_is_ok(
+          frontend_passes::stripShardingCustomCalls(mlir_module))) {
+    LOG_F(ERROR, "Failed to strip sharding custom calls");
+    return tt_pjrt_status::kInternal;
+  }
+
+  printModule(mlir_module, export_path, "shlo_strip_sharding_custom_calls_post",
+              model_name);
 
   return tt_pjrt_status::kSuccess;
 }
@@ -925,10 +943,12 @@ tt_pjrt_status ModuleBuilder::convertFromTTIRToTTNN(
       return status;
     }
     options.computeCfgMathFidelity = math_fidelity;
+    options.computeCfgMathFidelityExplicit = true;
   }
 
   if (compile_options.fp32_dest_acc_en.has_value()) {
     options.computeCfgFp32DestAccEn = compile_options.fp32_dest_acc_en.value();
+    options.computeCfgFp32DestAccEnExplicit = true;
   }
 
   options.enableFusingConv2dWithMultiplyPattern =

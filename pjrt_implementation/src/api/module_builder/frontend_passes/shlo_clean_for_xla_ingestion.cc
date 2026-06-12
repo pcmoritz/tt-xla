@@ -92,6 +92,28 @@ void stripTTDialectAttributes(mlir::func::FuncOp funcOp) {
   }
 }
 
+bool isIdentityShardingCustomCall(mlir::stablehlo::CustomCallOp op) {
+  if (op.getCallTargetName() != "Sharding") {
+    return false;
+  }
+
+  if (op->getNumOperands() != 1 || op->getNumResults() != 1) {
+    LOG_F(ERROR,
+          "Expected stablehlo.custom_call @Sharding to have one operand and "
+          "one result, found operands=%u results=%u",
+          op->getNumOperands(), op->getNumResults());
+    return false;
+  }
+
+  if (op.getOperand(0).getType() != op->getResult(0).getType()) {
+    LOG_F(ERROR,
+          "Expected stablehlo.custom_call @Sharding to be type-preserving");
+    return false;
+  }
+
+  return true;
+}
+
 // Returns the AxisRefs in a sorted order based on the position of the axis in
 // the mesh. This is used to calculate the transposePerm. Algorithm adapted
 // from:
@@ -375,8 +397,32 @@ void simplifyMainFuncOp(mlir::func::FuncOp funcOp) {
 } // namespace internal
 
 tt_pjrt_status
+stripShardingCustomCalls(mlir::OwningOpRef<mlir::ModuleOp> &mlir_module) {
+  mlir::ModuleOp module = mlir_module.get();
+
+  llvm::SmallVector<mlir::stablehlo::CustomCallOp> shardingCustomCalls;
+  module.walk([&](mlir::stablehlo::CustomCallOp op) {
+    if (internal::isIdentityShardingCustomCall(op)) {
+      shardingCustomCalls.push_back(op);
+    }
+  });
+
+  for (mlir::stablehlo::CustomCallOp op : shardingCustomCalls) {
+    op->getResult(0).replaceAllUsesWith(op.getOperand(0));
+    op.erase();
+  }
+
+  return tt_pjrt_status::kSuccess;
+}
+
+tt_pjrt_status
 cleanForXlaIngestion(mlir::OwningOpRef<mlir::ModuleOp> &mlir_module) {
   mlir::ModuleOp module = mlir_module.get();
+
+  tt_pjrt_status status = stripShardingCustomCalls(mlir_module);
+  if (!tt_pjrt_status_is_ok(status)) {
+    return status;
+  }
 
   std::vector<mlir::sdy::ManualComputationOp> manualComputationOps;
   module.walk([&](mlir::sdy::ManualComputationOp op) {

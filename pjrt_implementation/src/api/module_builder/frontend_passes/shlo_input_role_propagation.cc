@@ -7,6 +7,7 @@
 
 // llvm includes
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/raw_ostream.h"
 
 // llvm mlir includes
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -53,6 +54,15 @@ annotateArgumentAttributes(mlir::OwningOpRef<mlir::ModuleOp> &mlir_module) {
 namespace internal {
 
 const std::string c_tt_mark_function_prefix = "tt.mark_";
+const llvm::StringLiteral c_jax_model_state_leaf_loc = "model_state_leaves[";
+
+bool isJaxModelStateLeaf(mlir::Value value) {
+  std::string locStr;
+  llvm::raw_string_ostream os(locStr);
+  value.getLoc().print(os);
+  os.flush();
+  return llvm::StringRef(locStr).contains(c_jax_model_state_leaf_loc);
+}
 
 void propagateInputRoleAttributes(
     mlir::OwningOpRef<mlir::ModuleOp> &mlir_module) {
@@ -376,17 +386,24 @@ tt_pjrt_status annotateArgumentAttributesFromCustomCall(
 void setDefaultRoleForUnannotatedArguments(
     mlir::OwningOpRef<mlir::ModuleOp> &mlir_module) {
   // In the event that some of the arguments have not been annotated,
-  // we annotate them to default, which is Input.
+  // we annotate them to default, which is Input. JAX model state leaves are
+  // model parameters; treating them as inputs prevents TTNN from prepacking
+  // weights and from applying requested weight dtype conversions.
   mlir_module->walk([&](mlir::func::FuncOp funcOp) {
     for (int64_t i = 0; i < funcOp.getNumArguments(); i++) {
       if (funcOp.getArgAttr(i, mlir::tt::ttcore::ArgumentTypeAttr::name)) {
         continue;
       }
 
+      mlir::tt::ttcore::ArgumentType defaultRole =
+          isJaxModelStateLeaf(funcOp.getArgument(i))
+              ? mlir::tt::ttcore::ArgumentType::Parameter
+              : mlir::tt::ttcore::ArgumentType::Input;
+
       funcOp.setArgAttr(
           i, mlir::tt::ttcore::ArgumentTypeAttr::name,
-          mlir::tt::ttcore::ArgumentTypeAttr::get(
-              funcOp.getContext(), mlir::tt::ttcore::ArgumentType::Input));
+          mlir::tt::ttcore::ArgumentTypeAttr::get(funcOp.getContext(),
+                                                  defaultRole));
     }
   });
 }

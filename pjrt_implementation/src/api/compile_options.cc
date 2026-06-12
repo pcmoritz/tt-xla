@@ -7,6 +7,7 @@
 
 // c++ standard library includes
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -85,6 +86,12 @@ CompileOptions CompileOptions::parse(
           .value_or(options.backend != BackendRuntime::TTNNFlatbuffer);
   options.export_path =
       internal::parseStringOption(compile_options, "export_path");
+  if (!options.export_path.has_value()) {
+    const char *env_export_path = std::getenv("TT_XLA_EXPORT_PATH");
+    if (env_export_path != nullptr && env_export_path[0] != '\0') {
+      options.export_path = std::string(env_export_path);
+    }
+  }
   options.export_model_name =
       internal::parseStringOption(compile_options, "export_model_name")
           .value_or("");

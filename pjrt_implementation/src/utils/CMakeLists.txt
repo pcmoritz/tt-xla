@@ -25,6 +25,7 @@ PRIVATE
     ${PROJECT_SOURCE_DIR}/third_party/tt-mlir/install/include
 PUBLIC
     # Includes used in public headers.
+    ${PROJECT_SOURCE_DIR}/third_party/tt-mlir/src/tt-mlir/third_party/tt-metal/src/tt-metal/.cpmcache/fmt/69912fb6b71fcb1f7e5deca191a2bb4748c4e7b6/include
     ${PROJECT_SOURCE_DIR}/third_party/loguru/src/loguru-install/include
     ${PROJECT_SOURCE_DIR}/third_party/pjrt_c_api
 )
@@ -36,6 +37,10 @@ add_dependencies(TTPJRTUtils
 
 target_link_libraries(TTPJRTUtils PUBLIC
     coverage_config
+)
+
+target_compile_definitions(TTPJRTUtils PUBLIC
+    FMT_HEADER_ONLY
 )
 
 target_link_libraries(TTPJRTUtils PRIVATE

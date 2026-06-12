@@ -16,8 +16,8 @@
 //  TT_XLA_DISABLE_BACKTRACE -> disables backtrace.
 //  TT_XLA_ASSERT_ABORT -> forces abort instead of throw.
 //
-//  This header is taken from tt-metal repo and slightly modified (we use
-//  std::format instead of fmt lib and logging is done via loguru).
+//  This header is taken from tt-metal repo and slightly modified (logging is
+//  done via loguru).
 
 #ifndef TT_XLA_PJRT_IMPLEMENTATION_INC_UTILS_ASSERT_H_
 #define TT_XLA_PJRT_IMPLEMENTATION_INC_UTILS_ASSERT_H_
@@ -25,7 +25,6 @@
 // c++ standard library includes
 #include <cxxabi.h>
 #include <execinfo.h>
-#include <format>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -33,6 +32,9 @@
 #include <stdlib.h>
 #include <string>
 #include <vector>
+
+// third party includes
+#include <fmt/format.h>
 
 // tt-xla includes
 #include "logging.h"
@@ -107,7 +109,7 @@ tt_throw_impl(const char *file, int line, const char *assert_type,
               const char *condition_str, const Args &...args) {
   if (std::getenv("TT_XLA_ASSERT_ABORT")) {
     if constexpr (sizeof...(args) > 0) {
-      LOG_F(ERROR, "%s: %s", assert_type, std::format(args...).c_str());
+      LOG_F(ERROR, "%s: %s", assert_type, fmt::format(args...).c_str());
     }
     abort();
   }
@@ -117,8 +119,8 @@ tt_throw_impl(const char *file, int line, const char *assert_type,
                    << condition_str << std::endl;
   if constexpr (sizeof...(args) > 0) {
     trace_message_ss << "info:" << std::endl;
-    trace_message_ss << std::format(args...) << std::endl;
-    LOG_F(ERROR, "%s: %s", assert_type, std::format(args...).c_str());
+    trace_message_ss << fmt::format(args...) << std::endl;
+    LOG_F(ERROR, "%s: %s", assert_type, fmt::format(args...).c_str());
   }
 
   static const bool disable_backtrace =
@@ -140,7 +142,7 @@ tt_throw_impl(const char *file, int line, const char *assert_type,
 template <typename... Args>
 [[noreturn]] void tt_throw(const char *file, int line, const char *assert_type,
                            const char *condition_str,
-                           std::format_string<const Args &...> fmt,
+                           fmt::format_string<const Args &...> fmt,
                            const Args &...args) {
   tt_throw_impl(file, line, assert_type, condition_str, fmt, args...);
 }
@@ -155,7 +157,7 @@ inline void tt_assert(char const *file, int line, char const *assert_type,
 template <typename... Args>
 inline void tt_assert(char const *file, int line, char const *assert_type,
                       bool condition, char const *condition_str,
-                      std::format_string<Args const &...> fmt,
+                      fmt::format_string<Args const &...> fmt,
                       Args const &...args) {
   if (not condition) {
     tt_throw(file, line, assert_type, condition_str, fmt, args...);

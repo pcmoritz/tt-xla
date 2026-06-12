@@ -111,15 +111,28 @@ class SetupConfig:
             )
         mlir_sha = mlir_match.group(1)
 
-        # Fetch tt-metal SHA from tt-mlir repo
-        tt_mlir_url = f"https://raw.githubusercontent.com/tenstorrent/tt-mlir/{mlir_sha}/third_party/CMakeLists.txt"
-        try:
-            with urllib.request.urlopen(tt_mlir_url) as response:
-                tt_mlir_content = response.read().decode("utf-8")
-        except Exception as e:
-            raise RuntimeError(
-                f"Failed to fetch tt-mlir CMakeLists.txt from {tt_mlir_url}: {e}"
-            )
+        # Fetch tt-metal SHA from the vendored tt-mlir checkout when available.
+        # This keeps local source builds independent of GitHub access.
+        tt_mlir_third_party = (
+            REPO_DIR
+            / "third_party"
+            / "tt-mlir"
+            / "src"
+            / "tt-mlir"
+            / "third_party"
+            / "CMakeLists.txt"
+        )
+        if tt_mlir_third_party.exists():
+            tt_mlir_content = tt_mlir_third_party.read_text()
+        else:
+            tt_mlir_url = f"https://raw.githubusercontent.com/tenstorrent/tt-mlir/{mlir_sha}/third_party/CMakeLists.txt"
+            try:
+                with urllib.request.urlopen(tt_mlir_url) as response:
+                    tt_mlir_content = response.read().decode("utf-8")
+            except Exception as e:
+                raise RuntimeError(
+                    f"Failed to fetch tt-mlir CMakeLists.txt from {tt_mlir_url}: {e}"
+                )
 
         metal_match = re.search(r'set\(TT_METAL_VERSION "([^"]+)"\)', tt_mlir_content)
         if not metal_match:
@@ -321,7 +334,7 @@ class CMakeBuildPy(build_py):
             "-DTTXLA_ENABLE_EXPLORER=" + enable_explorer,
             "-DTTXLA_ENABLE_EMITPY_EXECUTION=" + enable_emitpy_execution,
             "-DCMAKE_INSTALL_PREFIX=" + str(install_dir),
-            "-DTT_USE_SYSTEM_SFPI=ON",
+            "-DTT_USE_SYSTEM_SFPI=OFF",
         ]
         build_command = ["--build", "build"]
         install_command = ["--install", "build"]
@@ -402,7 +415,12 @@ class CMakeBuildPy(build_py):
         """
         Add any missing shared library dependencies to the install directory.
         """
-        libs = ["libatomic.so.1", "libfmt.so.11", "libfmtd.so.11"]
+        libs = [
+            "libatomic.so.1",
+            "libfmt.so.11",
+            "libfmtd.so.11",
+            "libpython3.12.so.1.0",
+        ]
 
         # Determine the correct lib directory
         lib_dir = (
